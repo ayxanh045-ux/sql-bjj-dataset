@@ -1,0 +1,231 @@
+SELECT 
+    *
+FROM
+    bjj_dataset
+ORDER BY match_id;
+
+-- create backup dataset
+CREATE TABLE bjj_dataset_backup LIKE bjj_dataset;
+insert bjj_dataset_backup 
+Select * from bjj_dataset;
+
+-- Remove duplicates --
+with duplicate_data as ( Select *,row_number() over(partition by match_id,fighter_name,belt_level,result,technique,duration,losing_position,
+weight_class,event_name) as row_nmber from bjj_dataset_backup)
+Select * from duplicate_data 
+where row_nmber > 1;
+-- check if it is duplicate 
+SELECT 
+    *
+FROM
+    bjj_dataset_backup
+WHERE
+    match_id = 9;
+DELETE FROM duplicate_data 
+WHERE
+    row_nmber > 1;
+
+
+
+
+
+CREATE TABLE `bjj_dataset_backup2` (
+    `match_id` DOUBLE DEFAULT NULL,
+    `fighter_name` TEXT,
+    `belt_level` TEXT,
+    `result` TEXT,
+    `technique` TEXT,
+    `duration` TEXT,
+    `losing_position` TEXT,
+    `event_name` TEXT,
+    `weight_class` TEXT,
+    `row_nmber` INT
+)  ENGINE=INNODB DEFAULT CHARSET=UTF8MB4 COLLATE = UTF8MB4_0900_AI_CI;
+
+SELECT 
+    *
+FROM
+    bjj_dataset_backup2;
+
+insert into bjj_dataset_backup2 
+ Select *,row_number() over(partition by match_id,fighter_name,belt_level,result,technique,duration,losing_position,
+weight_class,event_name) as row_nmber from bjj_dataset_backup ;
+
+DELETE FROM bjj_dataset_backup2 
+WHERE
+    row_nmber > 1;
+
+
+-- Standardize data --
+
+SELECT 
+    *
+FROM
+    bjj_dataset_backup2;
+
+UPDATE bjj_dataset_backup2 
+SET 
+    belt_level = TRIM(LOWER(belt_level)),
+    result = TRIM(LOWER(result)),
+    technique = TRIM(LOWER(technique)),
+    losing_position = TRIM(LOWER(losing_position));
+    
+UPDATE bjj_dataset_backup2 
+SET 
+    result = 'W'
+WHERE
+    result = 'win';
+
+UPDATE bjj_dataset_backup2 
+SET 
+    result = 'L'
+WHERE
+    result = 'loss';
+    
+
+SELECT DISTINCT
+    (technique)
+FROM
+    bjj_dataset_backup2;
+
+UPDATE bjj_dataset_backup2 
+SET 
+    technique = 'Arm Bar'
+WHERE
+    technique LIKE '%arm%';
+
+UPDATE bjj_dataset_backup2 
+SET 
+    technique = 'Heel Hook'
+WHERE
+    technique LIKE '%heel%';
+
+UPDATE bjj_dataset_backup2 
+SET 
+    technique = 'Triangle'
+WHERE
+    technique LIKE '%tri%';
+
+
+SELECT DISTINCT
+    (losing_position)
+FROM
+    bjj_dataset_backup2;
+
+SELECT DISTINCT
+    (duration)
+FROM
+    bjj_dataset_backup2;
+
+UPDATE bjj_dataset_backup2 
+SET 
+    duration = '7'
+WHERE
+    duration LIKE '%seven%';
+
+UPDATE bjj_dataset_backup2 
+SET 
+    duration = '5'
+WHERE
+    duration LIKE '%five%';
+
+ALTER TABLE bjj_dataset_backup2
+DROP COLUMN row_nmber;
+
+UPDATE bjj_dataset_backup2 
+SET 
+    belt_level = CASE
+        WHEN belt_level = '' THEN 'unknown'
+        ELSE belt_level
+    END,
+    result = CASE
+        WHEN result = '' THEN 'unknown'
+        ELSE result
+    END,
+    technique = CASE
+        WHEN technique = '' THEN 'unknown'
+        ELSE technique
+    END,
+    duration = CASE
+        WHEN duration = '' THEN NULL
+        ELSE duration
+    END,
+    losing_position = CASE
+        WHEN losing_position = '' THEN 'unknown'
+        ELSE losing_position
+    END;
+    
+SELECT 
+    *
+FROM
+    bjj_dataset_backup2;
+    
+UPDATE bjj_dataset_backup2 
+SET 
+    losing_position = NULL
+WHERE
+    result = 'w';
+
+SELECT 
+    *
+FROM
+    bjj_dataset_backup2
+WHERE
+    losing_position IS NULL;
+    ALTER TABLE bjj_dataset_backup2
+MODIFY duration INT;
+    
+    Select * from bjj_dataset_backup2;
+    
+-- analysis --
+-- 1 Most effective technique --
+Select technique,Count(technique) as Times from bjj_dataset_backup2
+Where result = 'w'
+group by technique
+order by Times desc;
+-- Arm bar 92 times --
+
+
+-- 2 Belt Level Analysis --
+Select Belt_level, count(result) as w from bjj_dataset_backup2
+where result = 'w'
+group by belt_level
+order by w desc;
+-- unknown belts have most wins --
+
+-- Match Duration Analysis --
+SELECT belt_level,
+       MIN(duration),
+       MAX(duration),
+       ROUND(AVG(duration), 2)
+FROM bjj_dataset_backup2
+GROUP BY belt_level;
+
+-- favorite techniques per belt_rank --
+WITH technique_counts AS (
+    SELECT 
+        belt_level,
+        technique,
+        COUNT(*) AS times_used,
+        ROW_NUMBER() OVER (
+            PARTITION BY belt_level
+            ORDER BY COUNT(*) DESC
+        ) AS rn
+    FROM bjj_dataset_backup2
+    GROUP BY belt_level, technique
+)
+
+SELECT 
+    belt_level,
+    technique,
+    times_used
+FROM technique_counts
+WHERE rn = 1;
+
+-- Losing Position Analysis -- -- Most vulnarable position is back --
+Select COunt(*),losing_position from bjj_dataset_backup2
+Where result = 'l'
+group by losing_position
+order by losing_position ASC;
+
+Select * from bjj_dataset_backup2
